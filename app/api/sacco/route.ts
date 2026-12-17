@@ -26,7 +26,8 @@ export async function GET() {
   const profile = await getActiveProfile();
   if (!profile) return NextResponse.json({ error: "Unauthenticated or awaiting administrator approval" }, { status: 401 });
 
-  const [memberCount, memberRows, accountRows, receiptRows, paymentRows, treasuryRows, retentionRows, tellerRows] = await Promise.all([
+  const boardViewer = profile.role === "board_viewer";
+  const [memberCount, memberRows, accountRows, receiptRows, paymentRows, treasuryRows, retentionRows, tellerRows, financeSummaryRows] = await Promise.all([
     pool.query("SELECT count(*)::int AS count FROM public.members"),
     profile.role === "board_viewer"
       ? Promise.resolve({ rows: [] })
@@ -34,9 +35,9 @@ export async function GET() {
     profile.role === "board_viewer"
       ? Promise.resolve({ rows: [] })
       : pool.query("SELECT a.id, a.member_id, m.full_name AS member_name, a.account_number, a.account_type, a.opening_balance::float8 AS opening_balance, a.status FROM public.member_accounts a JOIN public.members m ON m.id=a.member_id ORDER BY a.account_number"),
-    pool.query("SELECT id, receipt_number, member_id, payer_name, amount::float8 AS amount, payment_method, external_reference, purpose, transaction_category, status, received_at FROM public.receipts ORDER BY received_at DESC LIMIT 50"),
-    pool.query("SELECT id, payment_number, member_id, payee_name, amount::float8 AS amount, payment_method, external_reference, purpose, transaction_category, status, created_at FROM public.payments ORDER BY created_at DESC LIMIT 50"),
-    pool.query("SELECT id, movement_type, amount::float8 AS amount, teller_user_id, reference, notes, created_at FROM public.treasury_movements ORDER BY created_at DESC LIMIT 50"),
+    boardViewer ? Promise.resolve({ rows: [] }) : pool.query("SELECT id, receipt_number, member_id, payer_name, amount::float8 AS amount, payment_method, external_reference, purpose, transaction_category, status, received_at FROM public.receipts ORDER BY received_at DESC LIMIT 50"),
+    boardViewer ? Promise.resolve({ rows: [] }) : pool.query("SELECT id, payment_number, member_id, payee_name, amount::float8 AS amount, payment_method, external_reference, purpose, transaction_category, status, created_at FROM public.payments ORDER BY created_at DESC LIMIT 50"),
+    boardViewer ? Promise.resolve({ rows: [] }) : pool.query("SELECT id, movement_type, amount::float8 AS amount, teller_user_id, reference, notes, created_at FROM public.treasury_movements ORDER BY created_at DESC LIMIT 50"),
     pool.query("SELECT setting_value, status FROM public.sacco_settings WHERE setting_key = 'member_retention' LIMIT 1"),
     ["administrator","accountant"].includes(profile.role) ? pool.query("SELECT u.id, p.full_name FROM neon_auth.\"user\" u JOIN public.user_profiles p ON p.auth_user_id=u.id WHERE p.role='teller' AND p.is_active=true ORDER BY p.full_name") : Promise.resolve({ rows: [] }),
   ]);
@@ -44,9 +45,7 @@ export async function GET() {
   const receipts = receiptRows.rows;
   const payments = paymentRows.rows;
   const treasury = treasuryRows.rows;
-  const income = treasury.filter((x) => x.movement_type === "income").reduce((s, x) => s + Number(x.amount), 0);
-  const issued = treasury.filter((x) => x.movement_type === "float_issue").reduce((s, x) => s + Number(x.amount), 0);
-  const returned = treasury.filter((x) => x.movement_type === "float_return").reduce((s, x) => s + Number(x.amount), 0);
+  const totals = financeSummaryRows.rows[0];
   const retention = retentionRows.rows[0] ?? null;
 
   return NextResponse.json({
@@ -59,12 +58,12 @@ export async function GET() {
     retention: retention ? { amount: Number(retention.setting_value?.amount ?? 4400), status: retention.status } : { amount: 4400, status: "pending_confirmation" },
     summary: {
       memberCount: memberCount.rows[0].count,
-      draftReceipts: receipts.filter((x) => x.status === "draft").length,
+      draftReceipts: totals.draft_receipts,
       approvedReceipts: receipts.filter((x) => x.status === "approved").length,
-      draftPayouts: payments.filter((x) => x.status === "draft").length,
-      treasuryIncome: income,
-      tellerFloats: issued - returned,
-      unallocatedTreasury: income - issued + returned,
+      draftPayouts: totals.draft_payouts,
+      treasuryIncome: totals.treasury_income,
+      tellerFloats: totals.teller_floats,
+      unallocatedTreasury: totals.unallocated_treasury,
     },
     permissions: {
       canCapture: canCapture.has(profile.role),
