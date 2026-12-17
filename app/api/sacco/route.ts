@@ -157,6 +157,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "treasury_income" || action === "float_issue" || action === "float_return") {
       if (!canManageTreasury.has(profile.role)) throw Object.assign(new Error("Only an administrator or accountant can manage treasury and teller floats."), { status: 403 });
+      await client.query("SELECT pg_advisory_xact_lock(94821, 1)");
       const amount = Math.round(Number(body.amount) * 100) / 100;
       const reference = String(body.reference ?? "").trim().toUpperCase();
       const notes = String(body.notes ?? "").trim();
