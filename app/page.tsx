@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 
 type Role="administrator"|"accountant"|"teller"|"credit_officer"|"auditor"|"board_viewer";
-type Profile={full_name:string;email:string;role:Role};
+type Profile={status?:"active"|"pending_approval";full_name:string;email:string;role?:Role|null};
 type Payload={members:any[];accounts:any[];receipts:any[];payments:any[];treasury:any[];retention:{amount:number;status:string};summary:any;permissions:any};
 const roles:Role[]=["administrator","accountant","teller","credit_officer","auditor","board_viewer"];
 const channels=["FOSA Cash Counter","M-Pesa Paybill","Bank EFT / RTGS","Check-Off Deduction","Cheque"];
@@ -17,7 +17,7 @@ export default function Home(){
  const [treasuryForm,setTreasuryForm]=useState({kind:"treasury_income",amount:"",reference:"",tellerUserId:"",notes:""});
  const [roleDraft,setRoleDraft]=useState<Record<string,Role>>({});
  const flash=(msg:string,err=false)=>{setNotice(err?"":msg);setError(err?msg:"");};
- const load=useCallback(async()=>{const [me,sacco]=await Promise.all([fetch("/api/me",{cache:"no-store"}),fetch("/api/sacco",{cache:"no-store"})]);if(me.status===401){window.location.href="/auth/sign-in";return;}if(!me.ok){flash("Your account is awaiting administrator approval.",true);return;}const p=await me.json();setProfile(p);if(sacco.ok){const d=await sacco.json();setData(d);setMembers(d.members||[]);if(d.members?.length&&!txForm.memberId)setTxForm(x=>({...x,memberId:d.members[0].id}));}},[]);
+ const load=useCallback(async()=>{const [me,sacco]=await Promise.all([fetch("/api/me",{cache:"no-store"}),fetch("/api/sacco",{cache:"no-store"})]);if(me.status===401){window.location.href="/auth/sign-in";return;}if(!me.ok){flash("Your account is awaiting administrator approval.",true);return;}const p=await me.json();setProfile(p);if(p.status!=="active")return;if(sacco.ok){const d=await sacco.json();setData(d);setMembers(d.members||[]);if(d.members?.length&&!txForm.memberId)setTxForm(x=>({...x,memberId:d.members[0].id}));}},[]);
  useEffect(()=>{load().catch(()=>flash("Unable to load SACCO data.",true));},[load]);
  useEffect(()=>{if(tab==="Staff & Roles")fetch("/api/users").then(r=>r.ok?r.json():null).then(d=>{if(d){setUsers(d.users);setRoleDraft(Object.fromEntries(d.users.filter((u:any)=>u.role).map((u:any)=>[u.id,u.role])));}});if(tab==="Audit Trail")fetch("/api/audit").then(r=>r.ok?r.json():null).then(d=>d&&setAudit(d.events));},[tab]);
  const post=async(path:string,body:any)=>{setBusy(true);flash("");try{const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error||"Action failed");flash(d.number?("Saved as "+d.number+" in draft status."): "Saved successfully.");await load();return d;}catch(e){flash(e instanceof Error?e.message:"Action failed.",true);return null;}finally{setBusy(false);}};
@@ -27,7 +27,7 @@ export default function Home(){
  const saveRole=async(id:string)=>{const u=users.find(x=>x.id===id);const r=await post("/api/users",{userId:id,role:roleDraft[id],isActive:u?.is_active!==false});if(r)flash("Staff role updated.");};
  const signOut=async()=>{await authClient.signOut();window.location.href="/auth/sign-in";};
  const p=data?.permissions||{};const summary=data?.summary||{};
- if(!profile)return <main className="loading"><div className="spinner"/><p>Loading secure SACCO workspace…</p></main>;
+ if(!profile)return <main className="loading"><div className="spinner"/><p>Loading secure SACCO workspace…</p></main>;if(profile.status==="pending_approval")return <main className="authShell"><section className="authCard"><div className="brandMark">sukari<span>.</span></div><div className="eyebrow">STAFF ACCESS CONTROL</div><h1>Account awaiting approval</h1><p>Your email is verified, but an administrator must assign your SACCO role before you can access member or financial records. Contact the SACCO system administrator.</p><button className="secondary wide" onClick={signOut}>Sign out</button></section></main>;
  const nav=["Overview","Members & Accounts","Payments & Receipts","Treasury & Tellers",...(p.canManageUsers?["Staff & Roles"]:[]),...(p.canViewAudit?["Audit Trail"]:[])];
  return <div className="shell"><aside className="sidebar"><div className="brandMark">sukari<span>.</span><small>PAYMENTS OFFICE</small></div><div className="navLabel">OPERATIONS</div>{nav.map(x=><button key={x} onClick={()=>setTab(x)} className={"navItem "+(tab===x?"active":"")}>{x}</button>)}<div className="sideFoot"><div className="secureDot"/>Connected to shared SACCO database<br/><small>Role: {profile.role.replaceAll("_"," ")}</small></div></aside>
  <main className="main"><header className="top"><div><div className="eyebrow">SUKARI SACCO / {tab.toUpperCase()}</div><h1>{tab}</h1><p>Arrears, net payable, receipts and teller governance</p></div><div className="profile"><div className="avatar">{profile.full_name.slice(0,1).toUpperCase()}</div><div><b>{profile.full_name}</b><small>{profile.role.replaceAll("_"," ")}</small></div><button className="secondary" onClick={signOut}>Sign out</button></div></header>
