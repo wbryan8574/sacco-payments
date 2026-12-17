@@ -70,6 +70,7 @@ export async function GET() {
       canCapture: canCapture.has(profile.role),
       canManageMembers: canManageMembers.has(profile.role),
       canManageTreasury: canManageTreasury.has(profile.role),
+      canApprove: ["administrator","accountant"].includes(profile.role),
       canManageUsers: profile.role === "administrator",
       canViewAudit: ["administrator", "accountant", "auditor"].includes(profile.role),
     },
@@ -153,6 +154,23 @@ export async function POST(req: NextRequest) {
       }
       await client.query("COMMIT");
       return NextResponse.json({ ok: true, id, number, reference, status: "draft" });
+    }
+
+    if (action === "approve_transaction") {
+      if (!["administrator","accountant"].includes(profile.role)) throw Object.assign(new Error("Only an administrator or accountant can approve transactions."), { status: 403 });
+      const recordType = String(body.recordType ?? "");
+      const recordId = String(body.recordId ?? "");
+      if (!["receipt","payment"].includes(recordType) || !recordId) throw Object.assign(new Error("Select a valid draft transaction."), { status: 400 });
+      const table = recordType === "receipt" ? "receipts" : "payments";
+      const label = recordType === "receipt" ? "receipt" : "payout";
+      const updated = await client.query(
+        `UPDATE public.${table} SET status='approved', approved_by=$1::uuid, approved_at=now() WHERE id=$2::uuid AND status='draft' RETURNING amount::float8 AS amount, external_reference`,
+        [profile.id, recordId]
+      );
+      if (!updated.rows.length) throw Object.assign(new Error("Draft not found, or it has already been reviewed."), { status: 409 });
+      await audit(client, profile.id, label + ".approved", recordType, recordId, { amount: updated.rows[0].amount, reference: updated.rows[0].external_reference, status: "approved" });
+      await client.query("COMMIT");
+      return NextResponse.json({ ok: true, status: "approved", message: "Approved. Accounting posting is still locked until ledger mappings are configured." });
     }
 
     if (action === "treasury_income" || action === "float_issue" || action === "float_return") {
