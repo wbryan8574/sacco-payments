@@ -40,6 +40,7 @@ export async function GET() {
     boardViewer ? Promise.resolve({ rows: [] }) : pool.query("SELECT id, movement_type, amount::float8 AS amount, teller_user_id, reference, notes, created_at FROM public.treasury_movements ORDER BY created_at DESC LIMIT 50"),
     pool.query("SELECT setting_value, status FROM public.sacco_settings WHERE setting_key = 'member_retention' LIMIT 1"),
     ["administrator","accountant"].includes(profile.role) ? pool.query("SELECT u.id, p.full_name FROM neon_auth.\"user\" u JOIN public.user_profiles p ON p.auth_user_id=u.id WHERE p.role='teller' AND p.is_active=true ORDER BY p.full_name") : Promise.resolve({ rows: [] }),
+    pool.query("SELECT (SELECT count(*)::int FROM public.receipts WHERE status='draft') AS draft_receipts, (SELECT count(*)::int FROM public.payments WHERE status='draft') AS draft_payouts, (SELECT COALESCE(SUM(amount),0)::float8 FROM public.treasury_movements WHERE movement_type='income') AS treasury_income, (SELECT COALESCE(SUM(CASE WHEN movement_type='float_issue' THEN amount WHEN movement_type='float_return' THEN -amount ELSE 0 END),0)::float8 FROM public.treasury_movements) AS teller_floats, (SELECT COALESCE(SUM(CASE WHEN movement_type='income' OR movement_type='float_return' THEN amount WHEN movement_type='float_issue' THEN -amount ELSE 0 END),0)::float8 FROM public.treasury_movements) AS unallocated_treasury"),
   ]);
 
   const receipts = receiptRows.rows;
