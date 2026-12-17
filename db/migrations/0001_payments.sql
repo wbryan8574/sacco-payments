@@ -20,3 +20,14 @@ CREATE INDEX IF NOT EXISTS audit_log_occurred_at_idx ON public.audit_log (occurr
 CREATE INDEX IF NOT EXISTS audit_log_entity_idx ON public.audit_log (entity_type, entity_id, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS receipts_member_received_idx ON public.receipts (member_id, received_at DESC);
 CREATE INDEX IF NOT EXISTS payments_member_created_idx ON public.payments (member_id, created_at DESC);
+
+-- Keep audit history append-only for all application roles.
+CREATE OR REPLACE FUNCTION public.reject_audit_log_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'audit_log is append-only';
+END;
+$$;
+CREATE TRIGGER audit_log_append_only
+BEFORE UPDATE OR DELETE ON public.audit_log
+FOR EACH ROW EXECUTE FUNCTION public.reject_audit_log_mutation();
