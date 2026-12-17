@@ -25,7 +25,7 @@ Never commit credentials or expose database environment variables to the browser
 
 ## Financial safety status
 
-This app currently captures transactions as **drafts only**. It does not mark receipts or payouts as posted, does not issue official posted receipts, and does not create journal entries. The shared chart of accounts currently has no configured accounts. Posting must remain disabled until the SACCO approves account mappings, payment allocation rules, member arrears treatment, loan-repayment allocation and the KES 4,400 retention policy. The existing retention setting is marked `pending_confirmation`.
+This app captures transactions as **drafts**, allows administrators and accountants to approve them, but does not mark receipts or payouts as posted, does not issue official posted receipts, and does not create journal entries. The shared chart of accounts currently has no configured accounts. Posting must remain disabled until the SACCO approves account mappings, payment allocation rules, member arrears treatment, loan-repayment allocation and the KES 4,400 retention policy. The existing retention setting is marked `pending_confirmation`.
 
 The prototype's historical 3-month interest formula is not silently applied to production balances. No real payouts or accounting entries should be processed until the SACCO's approved policy and double-entry rules are implemented and tested.
 
