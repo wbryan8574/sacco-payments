@@ -1,25 +1,41 @@
 # Sukari SACCO Payments
 
-A web interface for the Sukari SACCO arrears, net payable and teller governance workflow.
+Next.js application for the SACCO arrears, net payable and teller governance workflow. It shares the existing `sukari_sacco` PostgreSQL database and Neon Auth identity provider used by Sukari SACCO Accounting.
 
-## Scope captured from the supplied specification
-- Member register and member account balances: arrears, deposits and loans.
-- Net payable calculation and payout workflow with a configurable KES 4,400 retained minimum.
-- Payment types: net payable payout, arrears, deposits top-up and loan principal repayment.
-- Payment channels: FOSA cash counter, M-Pesa Paybill, bank EFT/RTGS and check-off deduction.
-- Mandatory transaction reference, receipt generation and printable member transaction history.
-- Accountant treasury income recording before teller float allocation.
+## Included
 
-## Current build status
-This first commit is an interactive frontend prototype. It uses browser local storage for demonstration only. It is not yet connected to an authenticated database, M-Pesa, bank APIs, or the Sukari SACCO Accounting application. Do not enter real member or financial data until server-side authentication, authorization, audit logging, backups and transactional posting have been implemented and tested.
+- Shared member register and member-account lookup.
+- Staff sign-in, email verification and administrator role assignment.
+- Server-side role checks for administrator, accountant, teller, credit officer, auditor and board viewer.
+- Draft member receipts and payout requests using the existing `receipts` and `payments` tables.
+- Global duplicate-reference registry and server-generated receipt/payment numbers.
+- Treasury income and teller float issue/return ledger.
+- Append-only audit events with actor, action, entity, timestamp and details.
+- No sample member or financial data.
 
-## Run locally
-Open `index.html` in a browser. For deployment, import this repository into Vercel and use the static site defaults.
+## Environment variables
 
-## Production requirements before go-live
-1. PostgreSQL persistence and server-side validation for every financial mutation.
-2. Role-based access for accountant, teller, supervisor and auditor.
-3. Immutable posted transactions with controlled reversals, not silent edits/deletes.
-4. Unique receipt numbering and idempotency protection for external payment references.
-5. Reconciliation, audit trail, backup/restore testing and secure integration credentials.
-6. Confirm the SACCO's approved accounting treatment and retention policy. The KES 4,400 minimum is configurable and must be approved by the SACCO.
+Set these in Vercel Project Settings for all environments:
+
+- `DATABASE_URL`: connection string to the shared `sukari_sacco` database.
+- `NEON_AUTH_BASE_URL`: existing shared Neon Auth endpoint.
+- `NEON_AUTH_COOKIE_SECRET`: copy the exact existing value from the `sukari-sacco-accounting` Vercel project. Do not generate or rotate it for this app.
+
+Never commit credentials or expose database environment variables to the browser.
+
+## Financial safety status
+
+This app currently captures transactions as **drafts only**. It does not mark receipts or payouts as posted, does not issue official posted receipts, and does not create journal entries. The shared chart of accounts currently has no configured accounts. Posting must remain disabled until the SACCO approves account mappings, payment allocation rules, member arrears treatment, loan-repayment allocation and the KES 4,400 retention policy. The existing retention setting is marked `pending_confirmation`.
+
+The prototype's historical 3-month interest formula is not silently applied to production balances. No real payouts or accounting entries should be processed until the SACCO's approved policy and double-entry rules are implemented and tested.
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+## Database
+
+Migration `db/migrations/0001_payments.sql` extends the shared database without creating duplicate member, payment, receipt, or audit tables. The production database also contains the existing `user_profiles`, `audit_log`, `members`, `member_accounts`, `payments`, `receipts`, `journal_entries` and `journal_lines` tables.
