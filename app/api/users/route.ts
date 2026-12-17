@@ -32,8 +32,14 @@ export async function POST(req: NextRequest) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const user = await client.query('SELECT id, name FROM neon_auth."user" WHERE id=$1::uuid', [userId]);
+    const user = await client.query('SELECT id, name, email_verified FROM neon_auth."user" WHERE id=$1::uuid', [userId]);
     if (!user.rows.length) throw new Error("Authentication user not found.");
+    if (!user.rows[0].email_verified) throw new Error("The staff member must verify their email before role assignment.");
+    const current = await client.query("SELECT role, is_active FROM public.user_profiles WHERE auth_user_id=$1::uuid", [userId]);
+    if (current.rows[0]?.role === "administrator" && (role !== "administrator" || !active)) {
+      const otherAdmins = await client.query("SELECT count(*)::int AS count FROM public.user_profiles WHERE role='administrator' AND is_active=true AND auth_user_id<>$1::uuid", [userId]);
+      if (Number(otherAdmins.rows[0].count) === 0) throw new Error("The SACCO must retain at least one active administrator.");
+    }
     await client.query(
       `INSERT INTO public.user_profiles (auth_user_id, full_name, role, is_active)
        VALUES ($1::uuid,$2,$3,$4)
