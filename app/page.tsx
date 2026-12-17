@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 
 type Role="administrator"|"accountant"|"teller"|"credit_officer"|"auditor"|"board_viewer";
-type Profile={status?:"active"|"pending_approval";full_name:string;email:string;role?:Role|null};
+type Profile={status:"active";full_name:string;email:string;role:Role}|{status:"pending_approval";full_name:string;email:string;role:null};
 type Payload={members:any[];accounts:any[];receipts:any[];payments:any[];treasury:any[];retention:{amount:number;status:string};summary:any;permissions:any};
 const roles:Role[]=["administrator","accountant","teller","credit_officer","auditor","board_viewer"];
 const channels=["FOSA Cash Counter","M-Pesa Paybill","Bank EFT / RTGS","Check-Off Deduction","Cheque"];
